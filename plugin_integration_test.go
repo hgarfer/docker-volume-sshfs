@@ -127,13 +127,13 @@ func TestIntegrationPlugin(t *testing.T) {
 		// Mount a copy: the plugin's ssh client writes known_hosts into
 		// sshkey.source, which must not pollute the repo fixtures.
 		sshDir := t.TempDir()
-		for _, name := range []string{"id_rsa", "id_rsa.pub"} {
+		for _, name := range []string{"id_ed25519", "id_ed25519.pub"} {
 			key, err := os.ReadFile(filepath.Join("testdata", "ssh", name))
 			if err != nil {
 				t.Fatalf("read fixture %s: %v", name, err)
 			}
 			mode := os.FileMode(0o644)
-			if name == "id_rsa" {
+			if name == "id_ed25519" {
 				mode = 0o600
 			}
 			if err := os.WriteFile(filepath.Join(sshDir, name), key, mode); err != nil {
