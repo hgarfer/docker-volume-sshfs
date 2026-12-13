@@ -4,7 +4,6 @@ import (
 	"crypto/md5"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"os"
 	"os/exec"
@@ -13,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Sirupsen/logrus"
 	"github.com/docker/go-plugins-helpers/volume"
+	"github.com/sirupsen/logrus"
 )
 
 const socketAddress = "/run/docker/plugins/sshfs.sock"
@@ -47,7 +46,11 @@ func newSshfsDriver(root string) (*sshfsDriver, error) {
 		volumes:   map[string]*sshfsVolume{},
 	}
 
-	data, err := ioutil.ReadFile(d.statePath)
+	if err := os.MkdirAll(filepath.Dir(d.statePath), 0o755); err != nil {
+		return nil, err
+	}
+
+	data, err := os.ReadFile(d.statePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			logrus.WithField("statePath", d.statePath).Debug("no state found")
@@ -70,7 +73,7 @@ func (d *sshfsDriver) saveState() {
 		return
 	}
 
-	if err := ioutil.WriteFile(d.statePath, data, 0644); err != nil {
+	if err := os.WriteFile(d.statePath, data, 0o644); err != nil {
 		logrus.WithField("savestate", d.statePath).Error(err)
 	}
 }
@@ -126,7 +129,7 @@ func (d *sshfsDriver) Remove(r *volume.RemoveRequest) error {
 		return logError("volume %s is currently used by a container", r.Name)
 	}
 	if err := os.RemoveAll(v.Mountpoint); err != nil {
-		return logError(err.Error())
+		return logError("%s", err.Error())
 	}
 	delete(d.volumes, r.Name)
 	d.saveState()
@@ -161,11 +164,11 @@ func (d *sshfsDriver) Mount(r *volume.MountRequest) (*volume.MountResponse, erro
 	if v.connections == 0 {
 		fi, err := os.Lstat(v.Mountpoint)
 		if os.IsNotExist(err) {
-			if err := os.MkdirAll(v.Mountpoint, 0755); err != nil {
-				return &volume.MountResponse{}, logError(err.Error())
+			if err := os.MkdirAll(v.Mountpoint, 0o755); err != nil {
+				return &volume.MountResponse{}, logError("%s", err.Error())
 			}
 		} else if err != nil {
-			return &volume.MountResponse{}, logError(err.Error())
+			return &volume.MountResponse{}, logError("%s", err.Error())
 		}
 
 		if fi != nil && !fi.IsDir() {
@@ -173,7 +176,7 @@ func (d *sshfsDriver) Mount(r *volume.MountRequest) (*volume.MountResponse, erro
 		}
 
 		if err := d.mountVolume(v); err != nil {
-			return &volume.MountResponse{}, logError(err.Error())
+			return &volume.MountResponse{}, logError("%s", err.Error())
 		}
 	}
 
@@ -196,7 +199,7 @@ func (d *sshfsDriver) Unmount(r *volume.UnmountRequest) error {
 
 	if v.connections <= 0 {
 		if err := d.unmountVolume(v.Mountpoint); err != nil {
-			return logError(err.Error())
+			return logError("%s", err.Error())
 		}
 		v.connections = 0
 	}
@@ -265,7 +268,7 @@ func (d *sshfsDriver) unmountVolume(target string) error {
 	return exec.Command("sh", "-c", cmd).Run()
 }
 
-func logError(format string, args ...interface{}) error {
+func logError(format string, args ...any) error {
 	logrus.Errorf(format, args...)
 	return fmt.Errorf(format, args...)
 }
